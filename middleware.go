@@ -12,9 +12,9 @@ import (
 	"net/http"
 )
 
-type fn func(span trace.Span, rw *responseWriter, r *http.Request)
+type fn func(span trace.Span, rw *ResponseWriter, r *http.Request)
 
-type responseWriter struct {
+type ResponseWriter struct {
 	w            http.ResponseWriter
 	statusCode   int
 	responseData []byte
@@ -25,7 +25,7 @@ func MiddlewareWrapper(tp *sdktrace.TracerProvider, beforeFn, afterFn fn) rest.M
 		return func(w http.ResponseWriter, r *http.Request) {
 			var span trace.Span
 			var spanCtx context.Context
-			rw := &responseWriter{w: w}
+			rw := &ResponseWriter{w: w}
 			spanCtx, span = NewHttpTrace(tp, r, r.URL.Path)
 			setHttpRequestAttributes(r, span)
 			if beforeFn != nil {
@@ -42,16 +42,16 @@ func MiddlewareWrapper(tp *sdktrace.TracerProvider, beforeFn, afterFn fn) rest.M
 	}
 }
 
-func (rw *responseWriter) Header() http.Header {
+func (rw *ResponseWriter) Header() http.Header {
 	return rw.w.Header()
 }
 
-func (rw *responseWriter) Write(b []byte) (int, error) {
+func (rw *ResponseWriter) Write(b []byte) (int, error) {
 	rw.responseData = b
 	return rw.w.Write(b)
 }
 
-func (rw *responseWriter) WriteHeader(statusCode int) {
+func (rw *ResponseWriter) WriteHeader(statusCode int) {
 	rw.statusCode = statusCode
 	rw.w.WriteHeader(statusCode)
 }
@@ -88,7 +88,7 @@ func setHttpRequestAttributes(r *http.Request, span trace.Span) {
 	}
 }
 
-func setHttpResponseAttributes(rw *responseWriter, span trace.Span) {
+func setHttpResponseAttributes(rw *ResponseWriter, span trace.Span) {
 	span.SetAttributes(
 		attribute.Int("http.response.code", rw.statusCode),
 		attribute.String("http.response.data", string(rw.responseData)),
