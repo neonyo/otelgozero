@@ -3,13 +3,18 @@ package otelgozero
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"github.com/zeromicro/go-zero/rest"
+	"github.com/zeromicro/go-zero/rest/httpx"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.17.0"
 	"go.opentelemetry.io/otel/trace"
 	"io"
 	"net/http"
+	"time"
 )
 
 type reqFn func(spanCtx context.Context, span trace.Span, r *http.Request)
@@ -28,6 +33,26 @@ func MiddlewareWrapper(tp *sdktrace.TracerProvider, beforeFn reqFn, afterFn resp
 			var spanCtx context.Context
 			rw := &ResponseWriter{w: w}
 			spanCtx, span = NewHttpTrace(tp, r, r.URL.Path)
+			defer func() {
+				defer span.End()
+				if err := recover(); err != nil {
+					type Body struct {
+						Code int         `json:"code"`
+						Msg  string      `json:"msg"`
+						Data interface{} `json:"data"`
+					}
+					var body Body
+					body.Code = 400
+					body.Msg = fmt.Sprint(err)
+					span.SetStatus(codes.Error, body.Msg)
+					span.RecordError(errors.New(body.Msg), trace.WithTimestamp(time.Now()), trace.WithStackTrace(true))
+					span.SetAttributes(semconv.HTTPStatusCodeKey.Int(http.StatusBadRequest))
+					httpx.OkJson(w, body)
+				} else {
+					span.SetStatus(codes.Ok, "Success")
+					span.SetAttributes(semconv.HTTPStatusCodeKey.Int(http.StatusOK))
+				}
+			}()
 			setHttpRequestAttributes(r, span)
 			if beforeFn != nil {
 				beforeFn(spanCtx, span, r)
