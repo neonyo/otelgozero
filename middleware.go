@@ -12,7 +12,8 @@ import (
 	"net/http"
 )
 
-type fn func(span trace.Span, rw *ResponseWriter, r *http.Request)
+type reqFn func(spanCtx context.Context, span trace.Span, r *http.Request)
+type respFn func(spanCtx context.Context, span trace.Span, rw *ResponseWriter, r *http.Request)
 
 type ResponseWriter struct {
 	w            http.ResponseWriter
@@ -20,7 +21,7 @@ type ResponseWriter struct {
 	responseData []byte
 }
 
-func MiddlewareWrapper(tp *sdktrace.TracerProvider, beforeFn, afterFn fn) rest.Middleware {
+func MiddlewareWrapper(tp *sdktrace.TracerProvider, beforeFn reqFn, afterFn respFn) rest.Middleware {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			var span trace.Span
@@ -29,14 +30,14 @@ func MiddlewareWrapper(tp *sdktrace.TracerProvider, beforeFn, afterFn fn) rest.M
 			spanCtx, span = NewHttpTrace(tp, r, r.URL.Path)
 			setHttpRequestAttributes(r, span)
 			if beforeFn != nil {
-				beforeFn(span, rw, r)
+				beforeFn(spanCtx, span, r)
 			}
 			nCtx := context.WithValue(r.Context(), "spanCtx", spanCtx)
 			nr := r.WithContext(nCtx)
 			next(rw, nr)
 			setHttpResponseAttributes(rw, span)
 			if afterFn != nil {
-				afterFn(span, rw, r)
+				afterFn(spanCtx, span, rw, r)
 			}
 		}
 	}
